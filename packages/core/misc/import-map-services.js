@@ -76,12 +76,6 @@ await coreUtils.writeServiceResult(await coreUtils.resolveDeveloperEntryPoint())
 
 const ENTRY_POINT_NAME = /^[\w.-]+$/
 
-// entryPoint=<name> selects .jb6/entry-points-<name>.js - the same name slot the settings template fills with
-// {gitUser}, so a named override and the computed default resolve by one rule. A name with no file is an error
-// rather than a fallback: the default falls back as a convenience, an explicit name was asked for.
-// jb.coreRegistry.developerEntryPoint is the single slot, so a reader of the registry and a caller of
-// resolveDeveloperEntryPoint always agree. Clearing it first is what stops one call's name leaking into the
-// next: with no name the default is computed again.
 async function setDeveloperEntryPoint(name, ctx) {
   jb.coreRegistry.developerEntryPoint = undefined
   if (!name) return resolveDeveloperEntryPoint(ctx)
@@ -92,9 +86,6 @@ async function setDeveloperEntryPoint(name, ctx) {
   return jb.coreRegistry.developerEntryPoint = path
 }
 
-// the url form: a server passes the request href, a browser calls it bare and the page's own url is read.
-// mcp and the cli have no url - they call setDeveloperEntryPoint with the name itself.
-// the href may be relative, so a base is supplied for parsing only
 async function setDeveloperEntryPointByUrl(href = !isNode && globalThis.location?.href, ctx) {
   return setDeveloperEntryPoint(href && new URL(href, 'http://jb6').searchParams.get('entryPoint'), ctx)
 }
