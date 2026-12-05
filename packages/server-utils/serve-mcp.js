@@ -117,7 +117,7 @@ async function serveMcpViaCli(app, { express }) {
               inputSchema: { type: 'object',
                 properties: (toolComp.params || []).reduce((props, param) => {
                   props[param.id] = { type: param.as === 'number' ? 'number' : 'string', description: param.description || '' }; return props
-                }, {}),
+                }, {...entryPointParam}),
                 required: (toolComp.params || []).filter(p => p.mandatory).map(p => p.id) } }
             const metadata = typeof reactJbComp.impl.metadata === 'function' ? reactJbComp.impl.metadata() : reactJbComp.impl.metadata
             const mcpMeta = coreUtils.asArray(metadata).find(m => m.calcData || m.fullScreen)
@@ -126,7 +126,7 @@ async function serveMcpViaCli(app, { express }) {
               inputSchema: { type: 'object',
                 properties: (toolComp.params || []).reduce((props, param) => {
                   props[param.id] = { type: param.as === 'number' ? 'number' : 'string', description: param.description || '' }; return props
-                }, {}),
+                }, {...entryPointParam}),
                 required: (toolComp.params || []).filter(p => p.mandatory).map(p => p.id) },
               _meta: { ui: { resourceUri: `ui://react-comp/${id}`, csp, ...(mcpMeta?.fullScreen && { displayMode: 'fullscreen' }) } } }
           })
@@ -205,6 +205,10 @@ await coreUtils.writeServiceResult(result)
     }
   })
 }
+
+// every tool takes it, so it is added to every schema here rather than declared by each tool
+const entryPointParam = { entryPoint: { type: 'string',
+  description: 'name of a .jb6/entry-points-<name>.js to resolve comps from, instead of the developer entry point' } }
 
 async function serveMcpViaVm(app, { express, entryPointPaths, builtIn = {}, versionFiles }) {
   console.log('start serveMcpViaVm')

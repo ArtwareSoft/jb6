@@ -115,21 +115,30 @@ ${origin ? `<base href="${origin}/">` : ''}
 }
 
 coreUtils.runMcpTool = runMcpTool
+// entryPoint is the one argument every tool takes: the base resolves it before the tool runs and keeps it out
+// of the tool's own args, so no tool declares it and none can forget it
 export async function runMcpTool(name, args, toolComp, vars = {}) {
+  const { entryPoint, ...toolArgs } = args || {}
+  if (entryPoint) await import('@jb6/core/misc/import-map-services.js')
+  if (coreUtils.setDeveloperEntryPoint) {
+    // a bad name must read as a bad name - thrown from here it reaches the caller as a bare CLI exit code
+    const failure = await coreUtils.setDeveloperEntryPoint(entryPoint).then(() => null, error => error.message)
+    if (failure) return { content: [{ type: 'text', text: failure }], isError: true }
+  }
   const jbComp = dsls.react?.['react-comp']?.[name]?.[coreUtils.asJbComp]
   if (jbComp) {
     coreUtils.resolveCompArgs(jbComp)
     const metadata = typeof jbComp.impl.metadata === 'function' ? jbComp.impl.metadata() : jbComp.impl.metadata
     const calcData = coreUtils.asArray(metadata).find(m => m.calcData)?.calcData
     if (calcData) {
-      const mergedArgs = Object.fromEntries((toolComp.params || []).map(p => [p.id, (args || {})[p.id] ?? p.defaultValue]).filter(([,v]) => v != null))
+      const mergedArgs = Object.fromEntries((toolComp.params || []).map(p => [p.id, toolArgs[p.id] ?? p.defaultValue]).filter(([,v]) => v != null))
       const ctx = new coreUtils.Ctx().setVars(vars).setJbCtx(new coreUtils.JBCtx({args: mergedArgs}))
       const data = await ctx.run(calcData)
       const text = typeof data === 'string' ? data : JSON.stringify(data)
       return { content: [{ type: 'text', text }], _meta: { ui: { resourceUri: `ui://react-comp/${name}` } } }
     }
   }
-  return await new coreUtils.Ctx().setVars(vars).run({$: toolComp, ...args})
+  return await new coreUtils.Ctx().setVars(vars).run({$: toolComp, ...toolArgs})
 }
 
 export async function startMcpServer(transport, { allTools, importMap } = {}) {

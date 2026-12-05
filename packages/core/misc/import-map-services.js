@@ -9,7 +9,8 @@ jb.importMapCache = {
   fileContext: {}
 }
 Object.assign(coreUtils, { getStaticServeConfig, calcImportData, calcImportsForFiles, resolveWithImportMap, fetchByEnv, calcRepoRoot,
-  readJb6Settings, resolveDeveloperEntryPoint, calcJb6RepoRootAndImportMapsInCli, ensureImportMapsInCli, discoverDslEntryPoints, absPathToImportUrl })
+  readJb6Settings, resolveDeveloperEntryPoint, setDeveloperEntryPoint, setDeveloperEntryPointByUrl,
+  calcJb6RepoRootAndImportMapsInCli, ensureImportMapsInCli, discoverDslEntryPoints, absPathToImportUrl })
 
 const ignoreDirs = [ 'node_modules', '3rd-party', '.git'] 
 async function calcRepoRoot(options) {
@@ -41,6 +42,7 @@ async function calcRepoRoot(options) {
 }
 
 async function resolveDeveloperEntryPoint(ctx) {
+  if (jb.coreRegistry.developerEntryPoint) return jb.coreRegistry.developerEntryPoint
   if (!isNode) {
     const res = await coreUtils.runNodeCliViaJbWebServer(`import { coreUtils } from '@jb6/core'
 import '@jb6/core/misc/import-map-services.js'
@@ -70,6 +72,31 @@ await coreUtils.writeServiceResult(await coreUtils.resolveDeveloperEntryPoint())
     logException(error, 'resolve developer entry point', {repoRoot, configuredPath, developerEntryPoint, ctx})
     throw error
   }
+}
+
+const ENTRY_POINT_NAME = /^[\w.-]+$/
+
+// entryPoint=<name> selects .jb6/entry-points-<name>.js - the same name slot the settings template fills with
+// {gitUser}, so a named override and the computed default resolve by one rule. A name with no file is an error
+// rather than a fallback: the default falls back as a convenience, an explicit name was asked for.
+// jb.coreRegistry.developerEntryPoint is the single slot, so a reader of the registry and a caller of
+// resolveDeveloperEntryPoint always agree. Clearing it first is what stops one call's name leaking into the
+// next: with no name the default is computed again.
+async function setDeveloperEntryPoint(name, ctx) {
+  jb.coreRegistry.developerEntryPoint = undefined
+  if (!name) return resolveDeveloperEntryPoint(ctx)
+  if (!ENTRY_POINT_NAME.test(name)) throw new Error(`bad entryPoint name: ${name}`)
+  const path = pathJoin(await calcRepoRoot({ctx}), '.jb6', `entry-points-${name}.js`)
+  if (isNode) await (await import('node:fs/promises')).access(path)
+    .catch(() => { throw new Error(`no entry point file for entryPoint=${name}: ${path}`) })
+  return jb.coreRegistry.developerEntryPoint = path
+}
+
+// the url form: a server passes the request href, a browser calls it bare and the page's own url is read.
+// mcp and the cli have no url - they call setDeveloperEntryPoint with the name itself.
+// the href may be relative, so a base is supplied for parsing only
+async function setDeveloperEntryPointByUrl(href = !isNode && globalThis.location?.href, ctx) {
+  return setDeveloperEntryPoint(href && new URL(href, 'http://jb6').searchParams.get('entryPoint'), ctx)
 }
 
 async function readJb6Settings({repoRoot} = {}) {
